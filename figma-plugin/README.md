@@ -41,6 +41,66 @@ Changes you make to the plugin files show up the next time you run it. Rebuild f
 - Settings (the sliders icon) turns categories on or off and can include hidden layers.
 - If the style guide has new checks that your copy of the plugin can’t run, a note under the header says to update the plugin.
 
+## Generate copy
+
+The **Generate** tab writes copy into placeholder layers, one layer at a time.
+
+1. In each text layer that needs copy, type **Lorem ipsum** followed by what it should say:
+   - `Lorem ipsum a body warning progress will be lost if user exits`
+   - `Lorem ipsum button to save the payment`
+   - `Lorem ipsum: heading for the receipt page` (a colon, dash, or parentheses after “Lorem ipsum” also works)
+   - Plain `Lorem ipsum`, or standard filler like `Lorem ipsum dolor sit amet…`, has no instruction. The copy is written from the layer’s type and the rest of the frame.
+2. Select one or more frames. Optionally say what the screen is for, then choose **Generate copy**.
+3. The plugin selects each placeholder in reading order (top to bottom, left to right) and shows up to 3 options. Pick one (click, or press 1–3) and it’s written into the layer right away. Then the plugin moves to the next layer, and on to the next frame.
+   - **Skip** leaves the placeholder. **Back** returns to the previous layer. **Regenerate** gets new options, based on what you’ve picked so far in the frame.
+   - **Or write your own** puts your text in instead.
+   - **Accept top picks for frame** fills every remaining layer in the frame with its first option.
+4. At the end, **Check these frames** runs the audit on them. Undo any change with Cmd/Ctrl+Z.
+
+How it decides what to write:
+- **Type.** If the instruction names a type, the first one mentioned wins: “a body warning…” is body text, and “heading for the error page” is a heading. Otherwise the layer’s detected type is used (see below). If the instruction disagrees with a detected control, like body text inside a Button, the plugin says so.
+- **Rules.** Each request carries the rules for that layer’s type from `rules.json`. Every option that comes back is checked with the audit engine as that type of text. Options with errors are dropped, and the plugin asks once more with the reasons. Options are sorted by fewest warnings, then fewest suggestions.
+- **Consistency.** Each frame is written in one request, with the frame’s other text as context, so the heading, body, and buttons fit together. The next frame is fetched while you work on the current one.
+- **Placeholders are kept.** The original “Lorem ipsum…” text is saved on the layer. Turn on *Also redo layers Generate filled before* to write them again later.
+- **The audit skips placeholders,** so instructions aren’t flagged for spelling or style.
+
+**Privacy.** Instructions, the frame name, the screen purpose, and the frame’s other text are sent to the copy service. Card numbers, SSNs, emails, phone numbers, and long numbers are masked first. Names can’t be detected, so don’t type real customer details into instructions.
+
+### Demo mode and the copy service
+
+With no copy service set up, Generate runs in **demo mode**: options are canned sample text, nothing leaves Figma, and a note says so. Use it to try the workflow.
+
+To connect a service, set `generateUrl` in `config/plugin.json` to an `https://` URL and rebuild. The build adds its domain to the manifest’s network access. Don’t put an AI provider key in the plugin; anyone with the plugin can read it. The URL should point to a small service that holds the key, adds the style guide to the prompt, and calls an approved model.
+
+The plugin sends `POST <generateUrl>` with JSON:
+
+```json
+{
+  "schema": 1,
+  "rulesVersion": "3f28efda",
+  "count": 3,
+  "frame": { "name": "Leave payment", "purpose": "user is leaving a payment" },
+  "context": [{ "type": "body", "text": "Amount due: $45.00" }],
+  "picks": [{ "id": "12:3", "type": "heading", "text": "Leave this page?" }],
+  "slots": [
+    {
+      "id": "12:4", "order": 2, "type": "body", "typeLabel": "Body text", "layerName": "Body",
+      "instruction": "a body warning progress will be lost if user exits",
+      "rules": [{ "rule": "Don’t use “click” in buttons", "why": "…" }],
+      "avoid": ["Options the designer already saw (Regenerate)"],
+      "rejected": [{ "text": "An option that broke a rule", "problems": ["Use sentence case"] }]
+    }
+  ]
+}
+```
+
+`avoid` and `rejected` are only there on Regenerate and retries. `picks` are copy already chosen in this frame; keep the new options consistent with them.
+
+It expects `{ "slots": [{ "id": "12:4", "options": ["…", "…", "…"] }] }`. The service should:
+- write each slot as its `type`, following its `instruction` and `rules`, plus the full guide (the pages in `content/pages/`, glossary, and Standard Copy),
+- answer from the plugin’s `null` origin (Figma plugin windows have no origin), so allow it in CORS,
+- respond within 45 seconds.
+
 ### Testing checklist
 
 - [ ] Scan a screen with buttons, headings, form fields, and an error or alert. Check that each layer’s tag (Button, Heading, Field label…) is right.
@@ -53,6 +113,10 @@ Changes you make to the plugin files show up the next time you run it. Rebuild f
 - [ ] Paste in an approved SMS disclosure with a real client name. It should pass. Change a word, and it should be flagged.
 - [ ] Open a Guide link.
 - [ ] Try it in dark mode.
+- [ ] Generate: fill a frame with “Lorem ipsum …” layers (with and without instructions), select it, and step through. Each pick should land in the right layer with its styling, and the canvas should follow along.
+- [ ] Generate: try Skip, Back, Regenerate, Write your own, and Accept top picks for frame. Then undo.
+- [ ] Generate: select two frames. The plugin should move on to the second when the first is done.
+- [ ] Generate: put an instruction in a Button that asks for body text. The mismatch note should show.
 
 If a layer gets the wrong tag, adjust `config/contexts.json` (below).
 
@@ -99,9 +163,10 @@ The build fails if a rule links to a heading that doesn’t exist in the guide, 
 
 `test/guide.test.mjs` runs every Do example in the guide through the plugin. If a Do example gets an error or warning, the guide and the plugin disagree: fix the example or the rule. Known disagreements waiting on a guide fix are listed in `KNOWN` at the top of that file.
 
-- `src/code.js` — runs inside Figma: finds text layers, detects context, applies fixes, saves ignores, layer types, and rules turned off for the file.
+- `src/code.js` — runs inside Figma: finds text layers, detects context, applies fixes, saves ignores, layer types, and rules turned off for the file, and collects and fills placeholders for Generate.
 - `src/ui.html` — the plugin window.
 - `src/engine.js` — the checks. Shared by the plugin window and the tests.
+- `src/generate.js` — Generate’s placeholders, requests, privacy masking, option checks, and demo options. Shared by the plugin window and the tests.
 - `dist/` — generated. Don’t edit by hand.
 
 ## Before publishing

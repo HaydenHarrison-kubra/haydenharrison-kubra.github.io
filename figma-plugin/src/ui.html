@@ -121,6 +121,51 @@
   footer .link-btn { padding: 0 4px; }
   .toast { position: fixed; left: 50%; bottom: 44px; transform: translate(-50%, 8px); padding: 7px 12px; border-radius: 6px; background: var(--text); color: var(--bg); font-size: 11px; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; max-width: 90%; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .tabs { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--border); }
+  .tab { height: 30px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-weight: 600; }
+  .tab:hover { color: var(--text); }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--brand); }
+
+  .genbar { display: grid; gap: 8px; padding: 10px 12px; }
+  .genbar label.field { display: grid; gap: 4px; font-weight: 500; }
+  .genbar input[type="text"], .own input { height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  .genbar input[type="text"]:focus, .own input:focus { outline: none; box-shadow: var(--focus); }
+  .genbar .check { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .note { margin: 0 12px 10px; padding: 8px 10px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+  .note.demo { border-color: var(--warning); color: var(--text); }
+  .howto { text-align: left; margin: 12px auto 0; max-width: 320px; color: var(--muted); }
+  .howto code { display: block; margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: var(--bg-2); color: var(--text); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+
+  .step-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px 6px; }
+  .step-head .frame { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step-head .count { flex: none; font-size: 11px; color: var(--muted); }
+  .step-bar { height: 3px; margin: 0 12px 10px; border-radius: 2px; background: var(--bg-2); overflow: hidden; }
+  .step-bar span { display: block; height: 100%; background: var(--brand); transition: width .2s; }
+  .slot { margin: 0 8px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .slot-top { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--bg-2); }
+  .slot-body { padding: 10px; display: grid; gap: 8px; }
+  .instruction { margin: 0; padding: 6px 8px; border-left: 3px solid var(--brand); background: var(--bg-2); border-radius: 0 6px 6px 0; }
+  .instruction.none { border-left-color: var(--border); color: var(--muted); }
+  .warn-note { margin: 0; font-size: 11px; color: var(--warning); }
+  .options { display: grid; gap: 6px; }
+  .option { display: grid; grid-template-columns: 20px 1fr; gap: 2px 8px; align-items: start; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); text-align: left; }
+  .option:hover:not(:disabled) { border-color: var(--brand); background: var(--bg-hover); }
+  .option:disabled { opacity: .6; cursor: default; }
+  .option.current { border-color: var(--brand); }
+  .opt-key { grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 4px; background: var(--bg-2); color: var(--muted); font-size: 10px; font-weight: 700; }
+  .opt-text { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .opt-meta { font-size: 11px; color: var(--muted); }
+  .opt-meta .w { color: var(--warning); }
+  .rejected { display: grid; gap: 6px; }
+  .rejected .item { padding: 8px 10px; border: 1px dashed var(--error); border-radius: 8px; }
+  .rejected .why { font-size: 11px; color: var(--error); }
+  .own { display: flex; gap: 6px; }
+  .own input { flex: 1; min-width: 0; }
+  .step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; }
+  .step-actions .spacer { flex: 1; }
+  .done-list { margin: 12px auto 0; max-width: 320px; text-align: left; display: grid; gap: 4px; }
+  .center-actions { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -133,6 +178,24 @@
   </button>
 </header>
 
+<nav class="tabs" role="tablist" aria-label="Mode">
+  <button class="tab" id="tabAudit" type="button" role="tab" aria-selected="true" aria-controls="auditView">Audit</button>
+  <button class="tab" id="tabGenerate" type="button" role="tab" aria-selected="false" aria-controls="genView">Generate</button>
+</nav>
+
+<div class="view" id="genView" role="tabpanel" aria-labelledby="tabGenerate" hidden>
+  <div class="genbar" id="genbar">
+    <label class="field"><span>What is this screen for? <span class="sev-label">(optional)</span></span>
+      <input type="text" id="purpose" placeholder="For example: payment failed, try another card" autocomplete="off">
+    </label>
+    <label class="check"><input type="checkbox" id="includeFilled"> Also redo layers Generate filled before</label>
+    <button class="btn primary" id="generateBtn" type="button" disabled>Generate copy</button>
+  </div>
+  <div class="note demo" id="demoNote" hidden>Demo mode: no copy service is set up, so the options are sample text, not written for your screen. Set <b>generateUrl</b> in config/plugin.json to connect one.</div>
+  <main id="genResults" aria-live="polite"></main>
+</div>
+
+<div class="view" id="auditView" role="tabpanel" aria-labelledby="tabAudit">
 <div class="scanbar">
   <button class="btn primary" id="scanSelection" type="button" disabled>Scan selection</button>
   <button class="btn" id="scanPage" type="button">Scan page</button>
@@ -155,6 +218,7 @@
 <div class="summary" id="summary" hidden></div>
 
 <main id="results" aria-live="polite"></main>
+</div>
 
 <footer>
   <span id="scanInfo"></span>
@@ -165,12 +229,14 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script>/*__ENGINE__*/</script>
+<script>/*__GENERATE__*/</script>
 <script>
 (function () {
   "use strict";
   var BUNDLED_RULES = /*__RULES__*/null;
   var RULES_URL = "__RULES_URL__";
   var SITE_URL = "__SITE_URL__";
+  var GENERATE_URL = "__GENERATE_URL__";
   var SEVERITIES = ["error", "warning", "suggestion"];
   var SEV_LABEL = { error: "Error", warning: "Warning", suggestion: "Suggestion" };
   var ICON_LOCATE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
@@ -229,6 +295,7 @@
   function useRules(json, source) {
     try {
       state.compiled = CopyAudit.compile(json);
+      state.rulesJson = json;
       state.rulesInfo = { source: source, updated: json.updated, version: json.version, missing: missingFeatures(json) };
       state.ruleNames = {};
       (json.rules || []).forEach(function (r) { state.ruleNames[r.id] = r.message; });
@@ -319,7 +386,14 @@
   function recheck(id) {
     var item = state.items.get(id);
     if (!item || !state.compiled) return;
+    // "Lorem ipsum ..." layers are placeholders for Generate, not copy. Their instructions aren't checked.
+    if (CopyGenerate.parsePlaceholder(item.text)) { state.issues.set(id, []); return; }
     state.issues.set(id, CopyAudit.check(state.compiled, item, { categories: state.cats }));
+  }
+  function placeholderCount() {
+    var n = 0;
+    state.order.forEach(function (id) { if (CopyGenerate.parsePlaceholder((state.items.get(id) || {}).text)) n++; });
+    return n;
   }
   function recheckAll() { state.order.forEach(recheck); }
 
@@ -375,7 +449,8 @@
     var meta = state.scanMeta || {};
     $("scanInfo").textContent = state.order.length + " text layer" + (state.order.length === 1 ? "" : "s") + " scanned" +
       (meta.truncated ? " (first " + meta.limit + ")" : "") + (meta.hiddenSkipped ? " · " + meta.hiddenSkipped + " hidden skipped" : "") +
-      (meta.iconsSkipped ? " · " + meta.iconsSkipped + " icon" + (meta.iconsSkipped === 1 ? "" : "s") + " skipped" : "");
+      (meta.iconsSkipped ? " · " + meta.iconsSkipped + " icon" + (meta.iconsSkipped === 1 ? "" : "s") + " skipped" : "") +
+      (function (n) { return n ? " · " + n + " placeholder" + (n === 1 ? "" : "s") + " skipped" : ""; })(placeholderCount());
 
     var html = "", lastFrame = null, shown = 0;
     state.order.forEach(function (id) {
@@ -503,16 +578,363 @@
     $("scanPage").disabled = state.scanning;
   }
 
+  // ---------- tabs ----------
+  var tab = "audit";
+  function showTab(name) {
+    tab = name;
+    $("tabAudit").setAttribute("aria-selected", String(name === "audit"));
+    $("tabGenerate").setAttribute("aria-selected", String(name === "generate"));
+    $("auditView").hidden = name !== "audit";
+    $("genView").hidden = name !== "generate";
+    $("scanInfo").hidden = name !== "audit";
+    if (name === "generate") renderGen();
+  }
+  $("tabAudit").addEventListener("click", function () { showTab("audit"); });
+  $("tabGenerate").addEventListener("click", function () { showTab("generate"); });
+
+  // ---------- generate ----------
+  // phase: idle → collecting → stepping → done (or empty). Each frame gets one request for all of its placeholders, so
+  // the copy is consistent within the frame; the next frame is fetched while the designer works on the current one.
+  var gen = { phase: "idle", frames: [], f: 0, s: 0, pending: null, truncated: false, skippedFrames: 0 };
+  var DEMO = !/^https:\/\//.test(GENERATE_URL);
+  $("demoNote").hidden = !DEMO;
+
+  function curFrame() { return gen.frames[gen.f]; }
+  function curSlot() { var fr = curFrame(); return fr && fr.slots[gen.s]; }
+  function slotDone(fr, slot) { return fr.picks[slot.id] != null || fr.skipped[slot.id]; }
+  function totals() {
+    var all = 0, done = 0, picked = 0, skipped = 0;
+    gen.frames.forEach(function (fr) {
+      fr.slots.forEach(function (s) {
+        all++;
+        if (fr.picks[s.id] != null) { picked++; done++; } else if (fr.skipped[s.id]) { skipped++; done++; }
+      });
+    });
+    return { all: all, done: done, picked: picked, skipped: skipped };
+  }
+
+  function callService(request) {
+    if (DEMO) return new Promise(function (resolve) { setTimeout(function () { resolve(CopyGenerate.demoGenerate(request)); }, 350); });
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 45000);
+    return fetch(GENERATE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error("The copy service returned HTTP " + r.status + ".");
+      return r.json();
+    }, function (e) {
+      clearTimeout(timer);
+      throw new Error(e && e.name === "AbortError" ? "The copy service took too long." : "Couldn’t reach the copy service.");
+    });
+  }
+
+  // Asks for options for some or all of a frame's slots, checks them against the rules, and retries once for any slot
+  // whose options all broke a rule (telling the service what was wrong).
+  function fetchOptions(fr, only, avoid) {
+    var base = { slots: fr.slots, context: fr.context, frameName: fr.name, purpose: gen.purpose, rulesJson: state.rulesJson, picks: fr.picks };
+    function ask(ids, feedback) {
+      return callService(CopyGenerate.buildRequest(Object.assign({}, base, { only: ids, feedback: feedback || {}, avoid: avoid || {} })))
+        .then(CopyGenerate.parseResponse);
+    }
+    function vet(ids, result) {
+      var retry = [], feedback = {};
+      ids.forEach(function (id) {
+        var slot = fr.slots.filter(function (s) { return s.id === id; })[0];
+        var v = CopyGenerate.vetOptions(CopyAudit, state.compiled, slot, result[id] || []);
+        fr.options[id] = v.options;
+        fr.rejected[id] = v.rejected;
+        fr.shown[id] = (fr.shown[id] || []).concat(v.options.map(function (o) { return o.text; }));
+        if (!v.options.length && v.rejected.length) { retry.push(id); feedback[id] = v.rejected; }
+      });
+      return { retry: retry, feedback: feedback };
+    }
+    var ids = only || fr.slots.map(function (s) { return s.id; });
+    fr.status = "loading";
+    return ask(ids).then(function (result) {
+      var r = vet(ids, result);
+      if (!r.retry.length) return;
+      return ask(r.retry, r.feedback).then(function (again) { vet(r.retry, again); });
+    }).then(function () {
+      fr.status = "ready";
+      fr.error = null;
+    }, function (e) {
+      fr.status = "error";
+      fr.error = (e && e.message) || "Something went wrong.";
+    });
+  }
+
+  function ensureFetched(i) {
+    var fr = gen.frames[i];
+    if (!fr || fr.status !== "idle") return;
+    fetchOptions(fr).then(function () { if (gen.frames[i] === fr) { renderGen(); if (i === gen.f) focusCurrent(); } });
+  }
+
+  function focusCurrent() {
+    var fr = curFrame(), slot = curSlot();
+    if (fr && slot) post({ type: "focus", nodeId: slot.id, frameId: fr.id });
+  }
+
+  // Moves to the next slot that hasn't been picked or skipped, across frames. Done when there's none left.
+  function advance() {
+    for (var f = gen.f; f < gen.frames.length; f++) {
+      var fr = gen.frames[f];
+      for (var s = f === gen.f ? gen.s + 1 : 0; s < fr.slots.length; s++) {
+        if (!slotDone(fr, fr.slots[s])) { go(f, s); return; }
+      }
+    }
+    gen.phase = "done";
+    renderGen();
+  }
+  function go(f, s) {
+    gen.f = f; gen.s = s;
+    ensureFetched(f);
+    ensureFetched(f + 1);
+    renderGen();
+    focusCurrent();
+    var first = document.querySelector("#genResults .option:not(:disabled)");
+    if (first) first.focus();
+  }
+  function back() {
+    if (gen.s > 0) go(gen.f, gen.s - 1);
+    else if (gen.f > 0) go(gen.f - 1, gen.frames[gen.f - 1].slots.length - 1);
+  }
+
+  function pick(text) {
+    var slot = curSlot();
+    if (!slot || gen.pending || !text) return;
+    gen.pending = { kind: "single" };
+    post({ type: "apply-copy", items: [{ nodeId: slot.id, expected: slot.text, text: text, placeholder: slot.placeholder }] });
+  }
+  function acceptRest() {
+    var fr = curFrame();
+    if (!fr || gen.pending) return;
+    var items = fr.slots.filter(function (s, i) { return i >= gen.s && !slotDone(fr, s) && (fr.options[s.id] || []).length; })
+      .map(function (s) { return { nodeId: s.id, expected: s.text, text: fr.options[s.id][0].text, placeholder: s.placeholder }; });
+    if (!items.length) { toast("No options to accept in this frame."); return; }
+    gen.pending = { kind: "batch" };
+    post({ type: "apply-copy", items: items });
+  }
+  function regenerate() {
+    var fr = curFrame(), slot = curSlot();
+    if (!fr || !slot || fr.status === "loading") return;
+    var avoid = {};
+    avoid[slot.id] = fr.shown[slot.id] || [];
+    var picks = fr.picks;
+    var own = picks[slot.id];
+    // The slot being regenerated shouldn't steer itself.
+    fr.picks = Object.assign({}, picks);
+    delete fr.picks[slot.id];
+    renderGenLoading(fr);
+    fetchOptions(fr, [slot.id], avoid).then(function () {
+      if (own != null) fr.picks[slot.id] = own;
+      renderGen();
+      var first = document.querySelector("#genResults .option:not(:disabled)");
+      if (first) first.focus();
+    });
+  }
+
+  function startGenerate() {
+    if (!state.selection) { toast("Select one or more frames first."); return; }
+    gen = { phase: "collecting", frames: [], f: 0, s: 0, pending: null, truncated: false, skippedFrames: 0, purpose: $("purpose").value.trim() };
+    renderGen();
+    post({ type: "collect" });
+  }
+
+  function onFrames(msg) {
+    var includeFilled = $("includeFilled").checked;
+    var frames = [], skipped = 0, truncated = !!msg.truncated;
+    msg.frames.forEach(function (f) {
+      var found = CopyGenerate.findSlots(f, state.contexts, { includeFilled: includeFilled });
+      if (found.truncated) truncated = true;
+      if (!found.slots.length) { skipped++; return; }
+      frames.push({ id: f.id, name: f.name, slots: found.slots, context: found.context, status: "idle", error: null, options: {}, rejected: {}, shown: {}, picks: {}, skipped: {} });
+    });
+    gen.frames = frames;
+    gen.skippedFrames = skipped;
+    gen.truncated = truncated;
+    if (!frames.length) { gen.phase = "empty"; renderGen(); return; }
+    gen.phase = "stepping";
+    go(0, 0);
+  }
+
+  function onCopyApplied(msg) {
+    var pending = gen.pending;
+    gen.pending = null;
+    if (gen.phase !== "stepping") return;
+    var fr = curFrame();
+    msg.applied.forEach(function (a) {
+      gen.frames.forEach(function (frame) {
+        frame.slots.forEach(function (s) {
+          if (s.id !== a.nodeId) return;
+          frame.picks[s.id] = a.text;
+          delete frame.skipped[s.id];
+          s.text = a.text; // what's in the layer now, for a later Back + pick
+        });
+      });
+    });
+    if (msg.failed.length) toast(msg.failed[0].reason + (msg.failed.length > 1 ? " (" + msg.failed.length + " not applied)" : ""));
+    if (pending && pending.kind === "batch") {
+      // Move on to the next frame, or finish.
+      gen.s = fr.slots.length - 1;
+      advance();
+    } else if (msg.applied.length) {
+      advance();
+    } else {
+      renderGen();
+    }
+  }
+
+  // ---------- generate rendering ----------
+  function renderGenbar() {
+    var stepping = gen.phase === "stepping" || gen.phase === "collecting";
+    $("genbar").hidden = stepping || gen.phase === "done";
+    var n = state.selection, btn = $("generateBtn");
+    btn.disabled = !n;
+    btn.textContent = n ? "Generate copy (" + n + " selected)" : "Generate copy";
+  }
+  function renderGenLoading(fr) {
+    $("genResults").innerHTML = stepHead(fr) + '<div class="progress">Writing options for ' + esc(fr.name || "this frame") + "…<div class=\"bar\"><span style=\"width:60%\"></span></div></div>";
+  }
+  function stepHead(fr) {
+    var t = totals();
+    var pos = 0;
+    for (var f = 0; f < gen.f; f++) pos += gen.frames[f].slots.length;
+    pos += gen.s + 1;
+    return '<div class="step-head"><span class="frame" title="' + esc(fr.name) + '">' + esc(fr.name || "Selection") +
+      (gen.frames.length > 1 ? " · frame " + (gen.f + 1) + " of " + gen.frames.length : "") + '</span><span class="count">Layer ' + pos + " of " + t.all + "</span></div>" +
+      '<div class="step-bar"><span style="width:' + Math.round((t.done / t.all) * 100) + '%"></span></div>';
+  }
+  function howTo() {
+    return '<div class="howto">Type <b>Lorem ipsum</b> in each text layer that needs copy, followed by what it should say:' +
+      "<code>Lorem ipsum a body warning progress will be lost if user exits</code>" +
+      "<code>Lorem ipsum button to save the payment</code>" +
+      "Plain Lorem ipsum works too. The copy is written from the layer’s type and the rest of the frame.<br><br>" +
+      "Instructions and the frame’s text are sent to the copy service. Don’t type real customer names or account details. Card numbers, SSNs, emails, and phone numbers are masked.</div>";
+  }
+  function optionHtml(o, n, current) {
+    var meta = o.warnings.map(function (w) { return '<span class="w">Warning: ' + esc(w) + "</span>"; })
+      .concat(o.suggestions.map(function (s) { return "Suggestion: " + esc(s); }));
+    return '<button type="button" class="option' + (current ? " current" : "") + '" data-gen="pick" data-n="' + n + '"' + (gen.pending ? " disabled" : "") + ">" +
+      '<span class="opt-key">' + (n + 1) + '</span><span class="opt-text">' + esc(o.text) + "</span>" +
+      (meta.length || current ? '<span class="opt-meta">' + (current ? "In the layer now. " : "") + meta.join(" · ") + "</span>" : "") + "</button>";
+  }
+
+  function renderGen() {
+    renderGenbar();
+    if (tab !== "generate") return;
+    var el = $("genResults");
+    if (gen.phase === "idle") {
+      el.innerHTML = '<div class="empty"><strong>Write copy for a frame</strong>Select frames and choose Generate copy. You’ll pick from a few options for each layer, and the plugin moves to the next one.' + howTo() + "</div>";
+      return;
+    }
+    if (gen.phase === "collecting") { el.innerHTML = '<div class="progress">Finding placeholders…<div class="bar"><span style="width:30%"></span></div></div>'; return; }
+    if (gen.phase === "empty") {
+      el.innerHTML = '<div class="empty"><strong>No placeholders in the selection</strong>' + howTo() +
+        '<div class="center-actions"><button type="button" class="btn" data-gen="restart">Back</button></div></div>';
+      return;
+    }
+    if (gen.phase === "done") {
+      var t = totals();
+      var left = t.all - t.done;
+      el.innerHTML = '<div class="empty"><strong>All done</strong>Filled ' + t.picked + " layer" + (t.picked === 1 ? "" : "s") +
+        (t.skipped ? ", skipped " + t.skipped : "") + (left ? ", " + left + " had no options and still have placeholders" : "") + (gen.frames.length > 1 ? " across " + gen.frames.length + " frames" : "") + ". Undo any change with Cmd/Ctrl+Z." +
+        '<div class="center-actions"><button type="button" class="btn primary" data-gen="audit">Check these frames</button><button type="button" class="btn" data-gen="restart">Start over</button></div></div>';
+      return;
+    }
+    var fr = curFrame(), slot = curSlot();
+    if (!fr || !slot) return;
+    if (fr.status === "loading" || fr.status === "idle") { renderGenLoading(fr); return; }
+    if (fr.status === "error") {
+      el.innerHTML = stepHead(fr) + '<div class="empty"><strong>Couldn’t get options</strong>' + esc(fr.error) +
+        '<div class="center-actions"><button type="button" class="btn primary" data-gen="retry">Try again</button><button type="button" class="btn" data-gen="restart">Start over</button></div></div>';
+      return;
+    }
+    var opts = fr.options[slot.id] || [], rejected = fr.rejected[slot.id] || [];
+    var now = fr.picks[slot.id];
+    var html = stepHead(fr) + '<section class="slot"><div class="slot-top"><span class="layer-name" title="' + esc(slot.name) + '">' + esc(slot.name) + '</span><span class="ctx">' + esc(slot.typeLabel) + "</span></div>" +
+      '<div class="slot-body">' +
+      (slot.instruction ? '<p class="instruction">' + esc(slot.instruction) + "</p>" : '<p class="instruction none">No instructions. Written from the layer type and the rest of the frame.</p>') +
+      (slot.mismatch ? '<p class="warn-note">You asked for ' + esc(slot.typeLabel.toLowerCase()) + ", but the layer looks like " + esc(slot.detectedLabel.toLowerCase()) + ". Check that the copy fits.</p>" : "") +
+      (slot.filled && now == null ? '<p class="warn-note">Generate filled this layer before. Picking an option replaces what’s there now.</p>' : "") +
+      '<div class="options">' + opts.map(function (o, n) { return optionHtml(o, n, now === o.text); }).join("") + "</div>";
+    if (!opts.length) {
+      html += rejected.length
+        ? '<p class="warn-note">Every option broke a style guide rule. Write your own, regenerate, or use one and fix it.</p><div class="rejected">' + rejected.map(function (r, n) {
+            return '<div class="item"><div class="opt-text">' + esc(r.text) + '</div><div class="why">' + esc(r.problems.join(" · ")) + '</div><div class="actions" style="margin:6px 0 0"><button type="button" class="btn small" data-gen="use-rejected" data-n="' + n + '">Use anyway</button></div></div>';
+          }).join("") + "</div>"
+        : '<p class="warn-note">No options came back for this layer. Regenerate or write your own.</p>';
+    }
+    html += '<form class="own" data-gen-form="own"><input type="text" id="ownText" placeholder="Or write your own" aria-label="Write your own copy" autocomplete="off"><button type="submit" class="btn small">Use</button></form>' +
+      "</div></section>" +
+      '<div class="step-actions">' +
+      '<button type="button" class="btn small" data-gen="back"' + (gen.f === 0 && gen.s === 0 ? " disabled" : "") + ">Back</button>" +
+      '<button type="button" class="btn small" data-gen="skip">Skip</button>' +
+      '<button type="button" class="btn small" data-gen="regenerate" title="Get new options for this layer, based on what you’ve picked so far.">Regenerate</button>' +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="btn small" data-gen="accept-rest" title="Uses the first option for this and every remaining layer in this frame.">Accept top picks for frame</button>' +
+      "</div>" +
+      '<p class="note" style="margin-top:4px">Press 1–' + Math.max(1, opts.length) + " to pick. Every option was checked against the style guide; options with errors aren’t shown.</p>";
+    el.innerHTML = html;
+  }
+
+  $("generateBtn").addEventListener("click", startGenerate);
+  $("genResults").addEventListener("click", function (e) {
+    var t = e.target.closest("[data-gen]");
+    if (!t || t.disabled) return;
+    var fr = curFrame(), slot = curSlot(), action = t.dataset.gen;
+    if (action === "pick") pick(((fr.options[slot.id] || [])[+t.dataset.n] || {}).text);
+    else if (action === "use-rejected") pick(((fr.rejected[slot.id] || [])[+t.dataset.n] || {}).text);
+    else if (action === "skip") { fr.skipped[slot.id] = true; advance(); }
+    else if (action === "back") back();
+    else if (action === "regenerate") regenerate();
+    else if (action === "accept-rest") acceptRest();
+    else if (action === "retry") { fr.status = "idle"; ensureFetched(gen.f); renderGen(); }
+    else if (action === "restart") { gen = { phase: "idle", frames: [], f: 0, s: 0, pending: null }; renderGen(); }
+    else if (action === "audit") {
+      var ids = gen.frames.map(function (f) { return f.id; });
+      showTab("audit");
+      state.scanning = true;
+      $("scanSelection").disabled = true;
+      $("scanPage").disabled = true;
+      $("summary").hidden = true;
+      $("results").innerHTML = '<div class="progress">Scanning text layers…<div class="bar"><span id="bar"></span></div></div>';
+      post({ type: "scan", scope: "nodes", nodeIds: ids, includeHidden: state.includeHidden });
+    }
+  });
+  $("genResults").addEventListener("submit", function (e) {
+    if (!e.target.matches("[data-gen-form]")) return;
+    e.preventDefault();
+    var v = $("ownText").value.trim();
+    if (v) pick(v);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (tab !== "generate" || gen.phase !== "stepping" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    var n = +e.key;
+    var fr = curFrame(), slot = curSlot();
+    if (n >= 1 && n <= 9 && fr && slot && fr.status === "ready") {
+      var o = (fr.options[slot.id] || [])[n - 1];
+      if (o) { e.preventDefault(); pick(o.text); }
+    }
+  });
+
   var handlers = {
+    frames: onFrames,
+    "copy-applied": onCopyApplied,
     init: function (msg) {
       state.selection = msg.selection || 0;
       state.contexts = msg.contexts || [];
       state.ignoredRules = msg.ignoredRules || [];
       renderScanbar();
+      renderGenbar();
       if (!(msg.cachedRules && useRules(msg.cachedRules, "cached"))) useRules(BUNDLED_RULES, "built-in");
       fetchLive();
     },
-    selection: function (msg) { state.selection = msg.count; renderScanbar(); },
+    selection: function (msg) { state.selection = msg.count; renderScanbar(); renderGenbar(); },
     "ignored-rules": function (msg) { state.ignoredRules = msg.rules || []; renderOffRules(); render(); },
     "page-changed": function (msg) {
       state.selection = msg.selection || 0;
@@ -547,6 +969,8 @@
     },
     error: function (msg) {
       state.scanning = false;
+      gen.pending = null;
+      if (gen.phase === "collecting") { gen.phase = "idle"; renderGen(); }
       renderScanbar();
       toast("Something went wrong in the plugin: " + msg.message);
       render();
