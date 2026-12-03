@@ -222,6 +222,51 @@ test("rules can be turned off for the whole file", async () => {
   assert.deepEqual(last("ignored-rules").rules, []);
 });
 
+test("collect returns each selected frame's text in reading order", async () => {
+  const box = (x, y) => ({ absoluteBoundingBox: { x, y, width: 100, height: 20 } });
+  const cta = instance(component("Type=Primary", "Button")).add(new FakeText("Lorem ipsum", { name: "Label", ...box(200, 300) }));
+  const back = instance(component("Type=Primary", "Button")).add(new FakeText("Lorem ipsum button to go back", { name: "Label", ...box(20, 303) }));
+  const gform = new FakeNode("FRAME", "Leave payment").add(
+    cta, back,
+    new FakeText("Lorem ipsum a body warning progress will be lost if user exits", { name: "Body", ...box(20, 100) }),
+    new FakeText("Lorem ipsum heading", { name: "Title", ...box(20, 20) }),
+    new FakeText("Lorem ipsum hidden", { name: "Hidden", visible: false, ...box(20, 10) })
+  );
+  page.add(gform);
+  figma.currentPage.selection = [gform];
+  await send({ type: "collect" });
+  const { frames } = last("frames");
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].id, gform.id);
+  assert.equal(frames[0].name, "Leave payment");
+  assert.deepEqual(frames[0].items.map((i) => i.name), ["Title", "Body", "Label", "Label"], "top to bottom, hidden layers left out");
+  assert.deepEqual(frames[0].items.slice(2).map((i) => i.text), ["Lorem ipsum button to go back", "Lorem ipsum"], "left to right within a row");
+  assert.equal(frames[0].items[2].context, "button");
+  assert.equal(frames[0].items[0].placeholder, "");
+});
+
+test("apply-copy replaces the text, remembers the placeholder, and refuses stale writes", async () => {
+  const layer = new FakeText("Lorem ipsum heading", { name: "Title" });
+  page.add(layer);
+  await send({ type: "apply-copy", items: [{ nodeId: layer.id, expected: "Lorem ipsum heading", text: "Leave this page?", placeholder: "Lorem ipsum heading" }] });
+  assert.equal(layer.characters, "Leave this page?");
+  assert.equal(layer.data.placeholder, "Lorem ipsum heading");
+  assert.deepEqual(last("copy-applied"), { type: "copy-applied", applied: [{ nodeId: layer.id, text: "Leave this page?" }], failed: [] });
+
+  await send({ type: "apply-copy", items: [{ nodeId: layer.id, expected: "Lorem ipsum heading", text: "Something else" }] });
+  assert.equal(layer.characters, "Leave this page?", "text that changed since collecting isn't overwritten");
+  assert.match(last("copy-applied").failed[0].reason, /changed/);
+
+  figma.currentPage.selection = [layer];
+  await send({ type: "collect" });
+  assert.equal(last("frames").frames[0].items[0].placeholder, "Lorem ipsum heading", "the placeholder is read back for Regenerate");
+});
+
+test("scan can target specific frames", async () => {
+  await send({ type: "scan", scope: "nodes", nodeIds: [errorAlert.id, "missing"] });
+  assert.deepEqual(last("scan-result").items.map((i) => i.text), ["Oops! Something went wrong"]);
+});
+
 test("selection scan only includes selected layers", async () => {
   figma.currentPage.selection = [errorAlert];
   await send({ type: "scan", scope: "selection" });

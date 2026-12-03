@@ -1,5 +1,6 @@
-// KUBRA Copy Audit: Figma main thread. Finds text layers, works out what kind of text each one is, and applies fixes.
-// The rules themselves run in the UI (src/ui.html + src/engine.js).
+// KUBRA Copy Audit: Figma main thread. Finds text layers, works out what kind of text each one is, applies fixes, and
+// writes generated copy into "Lorem ipsum" placeholders.
+// The rules and the copy service call run in the UI (src/ui.html + src/engine.js + src/generate.js).
 // Written in ES2017 (no optional chaining or object spread) for the Figma plugin sandbox.
 
 var CONTEXTS = /*__CONTEXTS__*/null;
@@ -7,6 +8,8 @@ var MAX_LAYERS = 3000;
 var IGNORED_KEY = "ignored";
 var CONTEXT_KEY = "context";            // a layer type the designer set by hand
 var IGNORED_RULES_KEY = "ignoredRules"; // rules turned off for the whole file (stored on the document)
+var PLACEHOLDER_KEY = "placeholder";    // the "Lorem ipsum ..." text a layer had before Generate filled it
+var MAX_FRAME_LAYERS = 400;
 
 figma.showUI(__html__, { width: 420, height: 680, themeColors: true });
 figma.skipInvisibleInstanceChildren = true;
@@ -273,8 +276,16 @@ async function describe(node) {
 // ---------- scan ----------
 function pause() { return new Promise(function (resolve) { setTimeout(resolve, 0); }); }
 
-async function scan(scope, includeHidden) {
+async function scan(scope, includeHidden, nodeIds) {
   var roots = scope === "selection" ? figma.currentPage.selection.slice() : [figma.currentPage];
+  if (scope === "nodes") {
+    // Specific frames, such as the ones Generate just filled.
+    roots = [];
+    for (var r = 0; r < (nodeIds || []).length; r++) {
+      var found = await figma.getNodeByIdAsync(nodeIds[r]);
+      if (found) roots.push(found);
+    }
+  }
   var nodes = [], seen = {};
   roots.forEach(function (root) {
     var found = root.type === "TEXT" ? [root] : ("findAllWithCriteria" in root ? root.findAllWithCriteria({ types: ["TEXT"] }) : []);
@@ -391,7 +402,93 @@ function setIgnoredRule(ruleId, ignored) {
 }
 
 function contextChoices() {
-  return [{ id: "body", label: "Body text" }].concat(contextDefs.map(function (d) { return { id: d.id, label: d.label }; }));
+  return [{ id: "body", label: "Body text", parent: null }].concat(contextDefs.map(function (d) { return { id: d.id, label: d.label, parent: d.parent }; }));
+}
+
+// ---------- generate ----------
+// Text layers in each selected frame, in reading order (top to bottom, then left to right within a row).
+function readingOrder(nodes) {
+  var pos = nodes.map(function (n, i) {
+    var b = n.absoluteBoundingBox;
+    return { node: n, i: i, x: b ? b.x : 0, y: b ? b.y : 0 };
+  });
+  pos.sort(function (a, b) { return a.y - b.y || a.i - b.i; });
+  var rows = [], row = null;
+  pos.forEach(function (p) {
+    if (!row || p.y - row.y > 8) { row = { y: p.y, items: [] }; rows.push(row); }
+    row.items.push(p);
+  });
+  var out = [];
+  rows.forEach(function (r) {
+    r.items.sort(function (a, b) { return a.x - b.x || a.i - b.i; });
+    r.items.forEach(function (p) { out.push(p.node); });
+  });
+  return out;
+}
+
+async function collectFrames() {
+  var roots = figma.currentPage.selection.slice();
+  var frames = [], truncated = false;
+  componentInfo = {};
+  for (var r = 0; r < roots.length; r++) {
+    var root = roots[r];
+    var found = root.type === "TEXT" ? [root] : ("findAllWithCriteria" in root ? root.findAllWithCriteria({ types: ["TEXT"] }) : []);
+    found = found.filter(function (t) { return !isHidden(t); });
+    if (found.length > MAX_FRAME_LAYERS) { found = found.slice(0, MAX_FRAME_LAYERS); truncated = true; }
+    var items = [];
+    var ordered = readingOrder(found);
+    for (var i = 0; i < ordered.length; i++) {
+      var item = await describe(ordered[i]);
+      if (!item) continue;
+      item.placeholder = ordered[i].getPluginData(PLACEHOLDER_KEY) || "";
+      items.push(item);
+      if (i % 100 === 99) await pause();
+    }
+    frames.push({ id: root.id, name: root.type === "TEXT" ? (topFrameName(root) || root.name) : root.name, items: items });
+  }
+  figma.ui.postMessage({ type: "frames", frames: frames, truncated: truncated, limit: MAX_FRAME_LAYERS });
+}
+
+// Each item: { nodeId, expected, text, placeholder }. Replaces the whole layer's text, keeping the styling of its last
+// character, and remembers the placeholder so the layer can be generated again later.
+async function applyCopy(list) {
+  var applied = [], failed = [];
+  for (var i = 0; i < list.length; i++) {
+    var c = list[i];
+    var node = await figma.getNodeByIdAsync(c.nodeId);
+    if (!node || node.type !== "TEXT") { failed.push({ nodeId: c.nodeId, reason: "The layer no longer exists." }); continue; }
+    if (node.hasMissingFont) { failed.push({ nodeId: c.nodeId, reason: "This layer uses a font that isn’t installed." }); continue; }
+    if (node.characters !== c.expected) { failed.push({ nodeId: c.nodeId, reason: "The layer’s text changed. Generate again." }); continue; }
+    try {
+      await loadFonts(node);
+    } catch (e) {
+      failed.push({ nodeId: c.nodeId, reason: "Couldn’t load this layer’s fonts." });
+      continue;
+    }
+    var len = node.characters.length;
+    if (len) {
+      node.insertCharacters(len, c.text, "BEFORE");
+      node.deleteCharacters(0, len);
+    } else {
+      node.characters = c.text;
+    }
+    try { if (c.placeholder) node.setPluginData(PLACEHOLDER_KEY, c.placeholder); } catch (e) {}
+    applied.push({ nodeId: c.nodeId, text: node.characters });
+  }
+  if (applied.length) figma.commitUndo();
+  figma.ui.postMessage({ type: "copy-applied", applied: applied, failed: failed });
+}
+
+// Selects a layer for the stepper. Zooms to its frame (not the layer itself) so the designer sees the copy in context.
+async function focusNode(nodeId, frameId) {
+  var node = await figma.getNodeByIdAsync(nodeId);
+  if (!node) return;
+  var page = node;
+  while (page && page.type !== "PAGE") page = page.parent;
+  if (page && page !== figma.currentPage) await figma.setCurrentPageAsync(page);
+  figma.currentPage.selection = [node];
+  var frame = frameId ? await figma.getNodeByIdAsync(frameId) : null;
+  figma.viewport.scrollAndZoomIntoView([frame && frame.type !== "TEXT" ? frame : node]);
 }
 
 async function selectNode(nodeId) {
@@ -412,7 +509,7 @@ figma.ui.onmessage = async function (msg) {
       try { cached = await figma.clientStorage.getAsync("rules"); } catch (e) {}
       figma.ui.postMessage({ type: "init", selection: figma.currentPage.selection.length, cachedRules: cached || null, contexts: contextChoices(), ignoredRules: readIgnoredRules() });
     } else if (msg.type === "scan") {
-      await scan(msg.scope, !!msg.includeHidden);
+      await scan(msg.scope, !!msg.includeHidden, msg.nodeIds);
     } else if (msg.type === "apply-fixes") {
       await applyFixes(msg.fixes || []);
     } else if (msg.type === "ignore") {
@@ -423,6 +520,12 @@ figma.ui.onmessage = async function (msg) {
       setIgnoredRule(msg.ruleId, !!msg.ignored);
     } else if (msg.type === "select") {
       await selectNode(msg.nodeId);
+    } else if (msg.type === "collect") {
+      await collectFrames();
+    } else if (msg.type === "apply-copy") {
+      await applyCopy(msg.items || []);
+    } else if (msg.type === "focus") {
+      await focusNode(msg.nodeId, msg.frameId);
     } else if (msg.type === "cache-rules") {
       await figma.clientStorage.setAsync("rules", msg.rules);
     } else if (msg.type === "open-url") {
