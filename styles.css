@@ -1005,6 +1005,42 @@ mark.current{background:var(--kubra-orange);color:#fff;box-shadow:0 0 0 2px var(
 }
 .term-result:hover{border-color:var(--c);background:var(--surface);}
 .tr-term{font-family:var(--font-head);font-weight:700;font-size:15px;}
+.term-result:focus-visible,.answer-card:focus-visible,.result:focus-visible{outline:2px solid var(--brand);outline-offset:2px;}
+
+/* ---------- Search: quick answer, hint, feedback ---------- */
+.answer-card{
+  display:grid;gap:8px;
+  padding:18px 22px;
+  border:1px solid var(--border);
+  border-radius:13px;
+  background:var(--surface);
+  box-shadow:inset 4px 0 0 var(--c);
+  color:var(--text);
+  text-decoration:none;
+  transition:border-color .15s,box-shadow .15s;
+}
+.answer-card:hover{border-color:var(--c);box-shadow:inset 4px 0 0 var(--c),var(--shadow-md);}
+.ac-source{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--muted);}
+.ac-text{font-size:16.5px;line-height:1.6;}
+.ac-more{display:inline-flex;align-items:center;gap:4px;font-size:13.5px;font-weight:600;color:var(--link);}
+.ac-more .ico{width:13px;height:13px;}
+.results-hint{margin:6px 0 0;font-size:13px;color:var(--muted);}
+.results-hint kbd{padding:1px 6px;border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:5px;font:inherit;font-size:12px;}
+.empty-action{display:inline-flex;align-items:center;gap:5px;margin-top:14px;font-weight:600;color:var(--link);}
+.empty-action .ico{width:13px;height:13px;}
+.results-report{max-width:860px;margin:28px 0 0;font-size:14px;color:var(--muted);}
+.results-report a{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--link);}
+.results-report a .ico{width:13px;height:13px;}
+.empty{display:block;}
+.empty-action{display:flex;justify-content:center;}
+.doc-feedback{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;
+  margin-top:48px;padding:14px 18px;
+  border:1px solid var(--border);border-radius:12px;background:var(--bg-subtle);
+  font-size:14px;color:var(--text-2);
+}
+.doc-feedback a{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--link);}
+.doc-feedback a .ico{width:13px;height:13px;}
 /* ---------- Standard copy ---------- */
 .ph{
   padding:0 1px;

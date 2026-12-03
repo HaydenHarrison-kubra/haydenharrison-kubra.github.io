@@ -278,6 +278,33 @@
         : '<a href="#changelog" data-route="changelog">Changelog</a>') + "</div>";
   }
 
+  // ---------- Feedback ----------
+  // Feedback opens a Microsoft Form with the type and location already filled in.
+  // The field codes come from the form's "Get pre-filled URL"; if the form is rebuilt, regenerate them.
+  var FEEDBACK_FORM = {
+    url: "https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=2-LccqwhJkyA3xmj_qIkSAIIDHaLEIZEjeHURxRJaZVUOVU4QkM2VDVKV0dPTUREM0tHUklTRksxWS4u",
+    type: "r22003321db6442b5830c13edc2a3e554",  // Type (choice)
+    where: "rca1536721fca490ea8b204c767b6e902"  // Where (text)
+  };
+
+  function feedbackUrl(type, where) {
+    return FEEDBACK_FORM.url +
+      "&" + FEEDBACK_FORM.type + "=" + encodeURIComponent(JSON.stringify(type)) +
+      "&" + FEEDBACK_FORM.where + "=" + encodeURIComponent(where.slice(0, 300));
+  }
+
+  function pageUrl(slug) { return location.origin + location.pathname + "#" + slug; }
+
+  function pageFeedback(page) {
+    var url = feedbackUrl("Suggest a change", "Page: " + page.title + " (" + pageUrl(page.slug) + ")");
+    return '<aside class="doc-feedback" aria-label="Feedback"><span>See something missing, unclear, or out of date?</span>' +
+      '<a href="' + esc(url) + '" target="_blank" rel="noopener">Suggest a change' + icon("external") + "</a></aside>";
+  }
+
+  function missingTopicUrl(q) {
+    return feedbackUrl("Missing topic", "Searched for: " + q);
+  }
+
   // ---------- Theme ----------
   function isDark() {
     var current = document.documentElement.getAttribute("data-theme");
@@ -703,6 +730,20 @@
     });
     html += "</div></section>";
 
+    // Pages changed since the first release, newest first.
+    var firstDate = CHANGELOG && CHANGELOG.versions && CHANGELOG.versions.length
+      ? CHANGELOG.versions[CHANGELOG.versions.length - 1].date : null;
+    var recent = META.map(function (m) { return { page: m, u: pageUpdated(m.slug) }; }).filter(function (r) {
+      return r.u && r.u.date && r.u.version !== "Unreleased" && sectionFor(r.page.slug) && (!firstDate || r.u.date > firstDate);
+    }).sort(function (a, b) { return a.u.date < b.u.date ? 1 : a.u.date > b.u.date ? -1 : a.page.title.localeCompare(b.page.title); }).slice(0, 6);
+    if (recent.length) {
+      html += '<section class="home-block"><div class="block-head"><h2>Recently updated</h2><p>The latest changes to guideline pages</p></div><div class="quick-grid">';
+      recent.forEach(function (r) {
+        html += quickLink(r.page.slug, "Updated " + formatDate(r.u.date), r.page.title, sectionFor(r.page.slug).color);
+      });
+      html += "</div></section>";
+    }
+
     var latest = pageUpdated();
     html += '<section class="home-block"><div class="block-head"><h2>Resources</h2></div><div class="quick-grid">';
     html += quickLink("standard-copy", allSnippets().length + " ready-to-paste messages", "Standard Copy", "#037eb4");
@@ -755,6 +796,7 @@
     html += docMeta(page.slug);
     html += "</header>";
     html += '<div class="content">' + getTemplateHTML(page.slug) + "</div>";
+    html += pageFeedback(page);
 
     if (prev || next) {
       html += '<nav class="pager" aria-label="Previous and next pages">';
@@ -1158,8 +1200,10 @@
           var anchor = slugify(label) || "section";
           used[anchor] = (used[anchor] || 0) + 1;
           if (used[anchor] > 1) anchor += "-" + used[anchor];
-          cur = { label: label, anchor: anchor, level: n.tagName === "H2" ? 2 : 3, parts: [] };
+          cur = { label: label, anchor: anchor, level: n.tagName === "H2" ? 2 : 3, parts: [], lead: "" };
           out.push(cur);
+        } else if (cur && !cur.lead && n.tagName === "P" && !n.closest("td, li, details, blockquote")) {
+          cur.lead = n.textContent.replace(/\s+/g, " ").trim();
         }
       } else if (cur && !(n.parentNode && n.parentNode.closest && n.parentNode.closest("h2, h3"))) {
         cur.parts.push(n.nodeValue);
@@ -1266,7 +1310,21 @@
 
     var html = '<header class="results-head"><div class="eyebrow">Search</div>';
     html += '<h1 class="page-title">' + matches.length + " page" + (matches.length === 1 ? "" : "s") + "</h1>";
-    html += "<p>" + (partial ? "match some of the words in " : "match ") + "“" + esc(q.trim()) + "”" + (state.activeTags.length ? " in " + esc(state.activeTags.join(", ")) : "") + "</p></header>";
+    html += "<p>" + (partial ? "match some of the words in " : "match ") + "“" + esc(q.trim()) + "”" + (state.activeTags.length ? " in " + esc(state.activeTags.join(", ")) : "") + "</p>" +
+      (matches.length ? '<p class="results-hint">Press <kbd>↓</kbd> to move through results, <kbd>Enter</kbd> to open one.</p>' : "") + "</header>";
+
+    var top = sections[0];
+    if (top && top.sec.lead && top.page === matches[0]) {
+      var lead = (top.sec.lead.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) || [top.sec.lead]).slice(0, 2).join("").trim();
+      if (lead.length > 300) lead = lead.slice(0, 297).replace(/\s+\S*$/, "") + "…";
+      var topSec = sectionFor(top.page.slug);
+      var topRoute = top.page.slug + "/" + top.sec.anchor;
+      html += '<div class="results-group"><div class="results-label">' + icon("quote") + "Quick answer</div>" +
+        '<a class="answer-card" href="#' + topRoute + '" data-route="' + topRoute + '" data-highlight="' + esc(q.trim()) + '"' + colorStyle(topSec ? topSec.color : "#037eb4") + ">" +
+        '<span class="ac-source">' + esc(top.page.title) + " › " + esc(top.sec.label) + "</span>" +
+        '<span class="ac-text">' + esc(lead) + "</span>" +
+        '<span class="ac-more">Read this section' + icon("arrowRight") + "</span></a></div>";
+    }
 
     if (sections.length) {
       html += '<div class="results-group"><div class="results-label">' + icon("book") + "Sections</div><div class=\"term-results\">";
@@ -1300,7 +1358,9 @@
     }
 
     if (matches.length === 0) {
-      html += '<div class="empty"><strong>No matching pages</strong>Try a different term' + (state.activeTags.length ? ", or clear the topic filters" : "") + ".</div>";
+      var nothing = !terms.length && !snippets.length && !sections.length;
+      html += '<div class="empty"><strong>No matching pages</strong>Try a different term' + (state.activeTags.length ? ", or clear the topic filters" : "") + "." +
+        (nothing ? '<a class="empty-action" href="' + esc(missingTopicUrl(q.trim())) + '" target="_blank" rel="noopener">Tell us what you were looking for' + icon("external") + "</a>" : "") + "</div>";
     } else {
       if (terms.length || snippets.length || sections.length) html += '<div class="results-label">' + icon("book") + "Pages</div>";
       html += '<div class="results">';
@@ -1312,10 +1372,15 @@
           '<div class="result-snippet">' + esc(snippet(getTemplateText(m.slug), pq)) + "</div></a>";
       });
       html += "</div>";
+      html += '<p class="results-report">Not what you were looking for? <a href="' + esc(missingTopicUrl(q.trim())) + '" target="_blank" rel="noopener">Tell us what you were looking for' + icon("external") + "</a></p>";
     }
     els.content.innerHTML = html;
     $all(".result-title, .result-snippet, .tr-term, .tr-note", els.content).forEach(function (el) { highlight(el, lower); });
     window.scrollTo(0, 0);
+  }
+
+  function resultLinks() {
+    return $all("a.answer-card, a.term-result, a.result", els.content);
   }
 
   function resetSearch() {
@@ -1387,6 +1452,11 @@
       debounce = setTimeout(function () { runSearch(val); }, 120);
     });
     els.searchInput.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") {
+        var link = resultLinks()[0];
+        if (link) { e.preventDefault(); link.focus(); }
+        return;
+      }
       if (e.key !== "Enter") return;
       var first = $(".result, .term-result", els.content);
       if (first) first.click();
@@ -1396,6 +1466,17 @@
       renderActivePage();
       els.searchInput.focus();
     });
+
+    // Arrow keys move through search results; Up from the first result, or Escape, returns to the search box.
+    document.addEventListener("keydown", function (e) {
+      if (!state.query || !e.target.closest || !e.target.closest("a.answer-card, a.term-result, a.result")) return;
+      var links = resultLinks();
+      var i = links.indexOf(e.target.closest("a"));
+      if (i === -1) return;
+      if (e.key === "ArrowDown" && i < links.length - 1) { e.preventDefault(); links[i + 1].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); if (i > 0) links[i - 1].focus(); else els.searchInput.focus(); }
+      else if (e.key === "Escape") { e.stopImmediatePropagation(); els.searchInput.focus(); }
+    }, true);
 
     document.addEventListener("keydown", function (e) {
       var tag = (e.target.tagName || "").toLowerCase();
