@@ -29,7 +29,7 @@ for (const sec of sections) {
   }
 }
 
-// A changed file maps to a page (slug) or the Figma plugin. Anything else (site code, styles) isn't in the changelog.
+// A changed file maps to a page (slug), the Figma plugin, or the site itself. Anything else isn't in the changelog.
 function classify(file) {
   let m;
   if ((m = /^content\/(?:pages|sections)\/(.+)\.md$/.exec(file))) return { page: m[1] };
@@ -38,6 +38,8 @@ function classify(file) {
   if (file === "content/standard-copy.json") return { page: "standard-copy" };
   if (file === "content/sections.json") return { page: null };
   if (/^figma-plugin\/(?:(?:rules|config|src)\/|build\.mjs$)/.test(file)) return { plugin: true };
+  // Site features (search, navigation, feedback links) are listed too, but don't change any page's update date.
+  if (/^(?:app\.js|styles\.css|index\.html)$/.test(file)) return { site: true };
   return null;
 }
 
@@ -56,7 +58,7 @@ const counts = (c) => c.tracked.length && !SKIP.test(c.subject + "\n" + c.body) 
 function describe(c) {
   const generic = /^(?:(?:update|create|add|edit|delete|rename|change)[ds]?\s+\S+\.(?:md|json|mjs)|update(?:d)?|add files via upload|initial commit)$/i;
   if (!generic.test(c.subject)) return c.subject;
-  const names = [...new Set(c.tracked.map((t) => (t.plugin ? "Figma plugin rules" : t.page ? titles[t.page] || t.page : "Navigation")))];
+  const names = [...new Set(c.tracked.map((t) => (t.plugin ? "Figma plugin rules" : t.site ? "the site" : t.page ? titles[t.page] || t.page : "Navigation")))];
   return "Updated " + names.join(", ");
 }
 
