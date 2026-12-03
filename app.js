@@ -129,7 +129,7 @@
   }
 
   // Markdown plus fenced blocks: "::: do" / "::: dont" (optional custom label), "::: callout" / "::: note",
-  // and "::: details" (optional summary label): extra rules folded away so pages stay short. Blocks can nest.
+  // and "::: details" (optional summary label): background reasoning ("Why this matters") folded away so the rules stay visible. Blocks can nest.
   var BLOCK_OPEN = /^:::\s*(do|dont|callout|note|details)\b\s*(.*)$/;
   function renderMarkdown(src) {
     var lines = src.split(/\r?\n/);
@@ -301,18 +301,26 @@
   function buildIndex() {
     META.forEach(function (m) {
       m._text = (m.title + " " + getTemplateText(m.slug)).toLowerCase();
+      m._sections = buildSections(m.slug);
+      m._idx = makeIdx(m._text);
+      m._tidx = makeIdx(m.title);
+      m._hidx = makeIdx(m._sections.map(function (s) { return s.label; }).join(" "));
       var t = getTemplate(m.slug);
       if (t) state.exampleCount += t.content.querySelectorAll('td[style*="e3fcef"] li, td[style*="ffebe6"] li').length;
     });
     GLOSSARY.forEach(function (g) {
       g.anchor = slugify(g.term);
       g._text = [g.term, g.kind, g.note].concat(g.avoid || []).join(" ").toLowerCase();
+      g._idx = makeIdx(g._text);
+      g._tidx = makeIdx(g.term);
     });
     GLOSSARY.sort(function (a, b) { return a.term.toLowerCase().localeCompare(b.term.toLowerCase()); });
     STANDARD_COPY.forEach(function (cat) {
       cat.items.forEach(function (item) {
         item.category = cat;
         item._text = [cat.name, item.title, item.context || "", item.text].concat(item.tags || []).join(" ").toLowerCase();
+        item._idx = makeIdx(item._text);
+        item._tidx = makeIdx(item.title);
       });
     });
   }
@@ -562,18 +570,26 @@
 
   // ---------- In-page match highlighting ----------
   function highlight(container, query) {
-    var regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig");
+    var pq = parseQuery(query);
+    // Word queries mark every word that matches a search term; symbol-only queries mark the literal text.
+    var regex = pq.terms.length
+      ? /[a-z0-9]+/ig
+      : new RegExp(query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig");
+    var isHit = pq.terms.length ? function (w) { return wordMatches(w, pq); } : function () { return true; };
     var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
     var nodes = [];
     var n;
     while ((n = walker.nextNode())) nodes.push(n);
     nodes.forEach(function (node) {
       regex.lastIndex = 0;
-      if (!regex.test(node.nodeValue)) return;
+      var found = false, probe;
+      while ((probe = regex.exec(node.nodeValue))) { if (isHit(probe[0])) { found = true; break; } }
+      if (!found) return;
       regex.lastIndex = 0;
       var frag = document.createDocumentFragment();
       var last = 0, m;
       while ((m = regex.exec(node.nodeValue))) {
+        if (!isHit(m[0])) continue;
         frag.appendChild(document.createTextNode(node.nodeValue.slice(last, m.index)));
         var mark = document.createElement("mark");
         mark.textContent = m[0];
@@ -1064,12 +1080,158 @@
   }
 
   // ---------- Search ----------
+  var STOP_WORDS = " a an the of to in on for and or is are how do i my with what when should can ";
+
+  // Light stemmer: "dates", "dated" and "date" share a stem; "formatting" and "format" do too.
+  function stem(w) {
+    var s = w;
+    if (s.length > 4 && /ies$/.test(s)) s = s.slice(0, -3) + "y";
+    else if (s.length > 5 && /ing$/.test(s)) s = s.slice(0, -3);
+    else if (s.length > 4 && /ed$/.test(s)) s = s.slice(0, -2);
+    else if (s.length > 4 && /es$/.test(s)) s = s.slice(0, -2);
+    else if (s.length > 3 && /[^s]s$/.test(s)) s = s.slice(0, -1);
+    if (s.length > 3 && /e$/.test(s)) s = s.slice(0, -1);
+    if (s.length > 3 && /([^aeiou0-9])\1$/.test(s)) s = s.slice(0, -1);
+    return s;
+  }
+
+  function tokenize(text) { return text.toLowerCase().match(/[a-z0-9]+/g) || []; }
+
+  // Per-text word index: stem -> count, plus the distinct raw words (for typing-ahead prefixes).
+  function makeIdx(text) {
+    var stems = Object.create(null), words = Object.create(null);
+    tokenize(text).forEach(function (w) {
+      var s = stem(w);
+      stems[s] = (stems[s] || 0) + 1;
+      words[w] = 1;
+    });
+    return { stems: stems, words: Object.keys(words) };
+  }
+
+  // Splits a query into search terms. Common filler words drop out; the last word also matches as a prefix.
+  function parseQuery(q) {
+    var lower = q.trim().toLowerCase();
+    var raw = tokenize(lower);
+    var kept = raw.filter(function (w) { return STOP_WORDS.indexOf(" " + w + " ") === -1; });
+    if (!kept.length) kept = raw;
+    return {
+      lower: lower,
+      terms: kept.map(function (w, i) {
+        return { raw: w, stem: stem(w), prefix: i === kept.length - 1 && w.length > 1 };
+      })
+    };
+  }
+
+  function wordMatches(word, pq) {
+    var w = word.toLowerCase(), s = stem(w);
+    return pq.terms.some(function (t) { return s === t.stem || (t.prefix && w.indexOf(t.raw) === 0); });
+  }
+
+  function termCount(idx, t) {
+    var c = idx.stems[t.stem] || 0;
+    if (!c && t.prefix) {
+      for (var i = 0; i < idx.words.length; i++) if (idx.words[i].indexOf(t.raw) === 0) c++;
+    }
+    return c;
+  }
+
+  function termsHit(idx, pq) {
+    return pq.terms.filter(function (t) { return termCount(idx, t) > 0; }).length;
+  }
+
+  // True when every word is present (in any order), or the whole phrase appears verbatim.
+  function matchesAll(idx, text, pq) {
+    if (pq.terms.length && termsHit(idx, pq) === pq.terms.length) return true;
+    return text.indexOf(pq.lower) !== -1;
+  }
+
+  function buildSections(slug) {
+    var t = getTemplate(slug);
+    if (!t) return [];
+    var out = [], cur = null, used = {};
+    var walker = document.createTreeWalker(t.content, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, null, false);
+    var n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeType === 1) {
+        if (n.tagName === "H2" || n.tagName === "H3") {
+          var label = n.textContent.trim();
+          var anchor = slugify(label) || "section";
+          used[anchor] = (used[anchor] || 0) + 1;
+          if (used[anchor] > 1) anchor += "-" + used[anchor];
+          cur = { label: label, anchor: anchor, level: n.tagName === "H2" ? 2 : 3, parts: [] };
+          out.push(cur);
+        }
+      } else if (cur && !(n.parentNode && n.parentNode.closest && n.parentNode.closest("h2, h3"))) {
+        cur.parts.push(n.nodeValue);
+      }
+    }
+    out.forEach(function (s) {
+      s.body = s.parts.join(" ").replace(/[✅❌]️?/g, "").replace(/\s+/g, " ").trim();
+      delete s.parts;
+      s.hidx = makeIdx(s.label);
+      s.bidx = makeIdx(s.body);
+    });
+    return out;
+  }
+
+  // Shows the stretch of text where the most search words sit close together.
   function snippet(text, q) {
-    var i = text.toLowerCase().indexOf(q.toLowerCase());
-    if (i === -1) return text.slice(0, 160) + "…";
+    var pq = typeof q === "string" ? parseQuery(q) : q;
+    var i = -1;
+    if (pq.terms.length) {
+      var hits = [], re = /[a-z0-9]+/ig, m;
+      while ((m = re.exec(text)) && hits.length < 400) {
+        var w = m[0].toLowerCase(), s = stem(w);
+        for (var k = 0; k < pq.terms.length; k++) {
+          var t = pq.terms[k];
+          if (s === t.stem || (t.prefix && w.indexOf(t.raw) === 0)) { hits.push({ pos: m.index, term: k }); break; }
+        }
+      }
+      var best = 0;
+      hits.forEach(function (h) {
+        var seen = {}, c = 0;
+        hits.forEach(function (o) { if (o.pos >= h.pos && o.pos < h.pos + 200 && !seen[o.term]) { seen[o.term] = 1; c++; } });
+        if (c > best) { best = c; i = h.pos; }
+      });
+    }
+    var phrase = text.toLowerCase().indexOf(pq.lower);
+    if (phrase !== -1) i = phrase;
+    if (i === -1) return text.slice(0, 160) + (text.length > 160 ? "…" : "");
     var start = Math.max(0, i - 70);
-    var end = Math.min(text.length, i + q.length + 90);
+    var end = Math.min(text.length, i + 180);
     return (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+  }
+
+  function scorePage(m, pq, partialMin) {
+    var phrase = m._text.indexOf(pq.lower) !== -1;
+    var hit = pq.terms.length ? termsHit(m._idx, pq) : 0;
+    var all = pq.terms.length > 0 && hit === pq.terms.length;
+    if (!phrase && !all && !(partialMin && hit >= partialMin)) return 0;
+    var s = hit * 10;
+    if (phrase) s += 30;
+    if (m.title.toLowerCase().indexOf(pq.lower) !== -1) s += 100;
+    var inTitle = termsHit(m._tidx, pq);
+    s += inTitle * 20;
+    if (pq.terms.length && inTitle === pq.terms.length) s += 40;
+    pq.terms.forEach(function (t) {
+      s += Math.min(termCount(m._hidx, t), 5) * 6;
+      s += Math.min(termCount(m._idx, t), 6);
+    });
+    return s;
+  }
+
+  // Headings that name one of the words, on pages that contain all of them.
+  function sectionResults(pages, pq) {
+    var out = [];
+    pages.forEach(function (m) {
+      m._sections.forEach(function (s) {
+        var hh = termsHit(s.hidx, pq);
+        if (!hh) return;
+        out.push({ page: m, sec: s, score: hh * 20 + termsHit(s.bidx, pq) * 3 + (s.level === 2 ? 2 : 0) + Math.min(m._score / 20, 5) });
+      });
+    });
+    out.sort(function (a, b) { return b.score - a.score; });
+    return out.slice(0, 6);
   }
 
   function runSearch(q) {
@@ -1082,19 +1244,40 @@
     }
     if (tocObserver) { tocObserver.disconnect(); tocObserver = null; }
     state.renderedSlug = null;
-    var lower = q.trim().toLowerCase();
-    var matches = META.filter(function (m) {
-      return m._text.indexOf(lower) !== -1 && (state.activeTags.length === 0 || pageMatchesTags(m));
-    });
-    matches.sort(function (a, b) {
-      return (a.title.toLowerCase().indexOf(lower) !== -1 ? 0 : 1) - (b.title.toLowerCase().indexOf(lower) !== -1 ? 0 : 1);
-    });
-    var terms = state.activeTags.length ? [] : GLOSSARY.filter(function (g) { return g._text.indexOf(lower) !== -1; }).slice(0, 6);
-    var snippets = state.activeTags.length ? [] : allSnippets().filter(function (s) { return s._text.indexOf(lower) !== -1; });
+    var pq = parseQuery(q);
+    var lower = pq.lower;
+    var eligible = META.filter(function (m) { return state.activeTags.length === 0 || pageMatchesTags(m); });
+    var partial = false;
+    var matches = [];
+    eligible.forEach(function (m) { m._score = scorePage(m, pq, 0); if (m._score) matches.push(m); });
+    if (!matches.length && pq.terms.length > 1) {
+      // No page has every word, so fall back to pages that have most of them.
+      var min = pq.terms.length >= 3 ? pq.terms.length - 1 : 1;
+      eligible.forEach(function (m) { m._score = scorePage(m, pq, min); if (m._score) matches.push(m); });
+      partial = matches.length > 0;
+    }
+    matches.sort(function (a, b) { return b._score - a._score || a.title.localeCompare(b.title); });
+    var sections = partial ? [] : sectionResults(matches, pq);
+    var textRank = function (list) {
+      return list.sort(function (a, b) { return termsHit(b._tidx, pq) - termsHit(a._tidx, pq); });
+    };
+    var terms = state.activeTags.length ? [] : textRank(GLOSSARY.filter(function (g) { return matchesAll(g._idx, g._text, pq); })).slice(0, 6);
+    var snippets = state.activeTags.length ? [] : textRank(allSnippets().filter(function (s) { return matchesAll(s._idx, s._text, pq); }));
 
     var html = '<header class="results-head"><div class="eyebrow">Search</div>';
     html += '<h1 class="page-title">' + matches.length + " page" + (matches.length === 1 ? "" : "s") + "</h1>";
-    html += "<p>match “" + esc(q.trim()) + "”" + (state.activeTags.length ? " in " + esc(state.activeTags.join(", ")) : "") + "</p></header>";
+    html += "<p>" + (partial ? "match some of the words in " : "match ") + "“" + esc(q.trim()) + "”" + (state.activeTags.length ? " in " + esc(state.activeTags.join(", ")) : "") + "</p></header>";
+
+    if (sections.length) {
+      html += '<div class="results-group"><div class="results-label">' + icon("book") + "Sections</div><div class=\"term-results\">";
+      sections.forEach(function (r) {
+        var sec = sectionFor(r.page.slug);
+        html += '<a class="term-result" href="#' + r.page.slug + "/" + r.sec.anchor + '" data-route="' + r.page.slug + "/" + r.sec.anchor + '" data-highlight="' + esc(q.trim()) + '"' + colorStyle(sec ? sec.color : "#037eb4") + ">" +
+          '<span class="tr-term">' + esc(r.sec.label) + '</span><span class="kind">' + esc(r.page.title) + "</span>" +
+          '<span class="tr-note">' + esc(snippet(r.sec.body || r.page.blurb || "", pq)) + "</span></a>";
+      });
+      html += "</div></div>";
+    }
 
     if (snippets.length) {
       html += '<div class="results-group"><div class="results-label">' + icon("quote") + "Standard copy</div><div class=\"term-results\">";
@@ -1119,14 +1302,14 @@
     if (matches.length === 0) {
       html += '<div class="empty"><strong>No matching pages</strong>Try a different term' + (state.activeTags.length ? ", or clear the topic filters" : "") + ".</div>";
     } else {
-      if (terms.length || snippets.length) html += '<div class="results-label">' + icon("book") + "Pages</div>";
+      if (terms.length || snippets.length || sections.length) html += '<div class="results-label">' + icon("book") + "Pages</div>";
       html += '<div class="results">';
       matches.forEach(function (m) {
         var sec = sectionFor(m.slug);
         html += '<a class="result" href="#' + m.slug + '" data-route="' + m.slug + '" data-highlight="' + esc(q.trim()) + '"' + (sec ? secStyle(sec) : "") + ">" +
           '<div class="eyebrow">' + (sec ? esc(sec.name) : "") + "</div>" +
           '<div class="result-title">' + esc(m.title) + "</div>" +
-          '<div class="result-snippet">' + esc(snippet(getTemplateText(m.slug), lower)) + "</div></a>";
+          '<div class="result-snippet">' + esc(snippet(getTemplateText(m.slug), pq)) + "</div></a>";
       });
       html += "</div>";
     }
