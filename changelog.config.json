@@ -36,6 +36,14 @@
       ],
       "pages": ["legal-content", "hyperlinks", "buttons-and-ctas", "abbreviations-and-acronyms", "special-characters", "glossary"],
       "plugin": true
+    },
+    "2.0.11": {
+      "changes": [
+        "Added Generate to the KUBRA Copy Audit Figma plugin: it fills Lorem ipsum placeholders with copy that follows this guide.",
+        "Search now matches words in any order and handles plurals and word endings, so “date format” finds Numbers, Dates, and Times.",
+        "Search results now include a Sections group that links straight to matching headings."
+      ],
+      "plugin": true
     }
   },
   "lastUpdated": {
